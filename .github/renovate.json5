@@ -1,0 +1,10 @@
+{
+  // Updates of the actions and the toolchain, security updates and a lock file
+  // refresh every Monday, merged once the checks are green. See
+  // https://github.com/stefgo/renovate-config.
+  extends: ["github>stefgo/renovate-config"],
+  // dev, not main. A push to main publishes a stable release, a push to dev only
+  // a beta prerelease, so an update lands first where a failure reaches nobody
+  // who installed the package. dev goes on to main by hand, as before.
+  baseBranchPatterns: ["dev"],
+}
