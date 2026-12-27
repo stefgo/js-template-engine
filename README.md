@@ -58,7 +58,9 @@ engine.renderTemplate(template, {
 | :------- | :--- |
 | `createTemplateEngine({ roots })` | Creates an engine. Throws when `roots` is empty, holds a name twice, or holds something a path cannot start with. |
 | `engine.renderTemplate(template, context)` | Fills a parsed template. Throws on a template that does not compile. |
-| `engine.renderTemplateText(text, context)` | Fills the placeholders of one string as text — for a URL or a header. Throws on a placeholder that does not compile. |
+| `engine.renderTemplateUrl(url, context)` | Fills a URL. Values are encoded, see [URLs and headers](#urls-and-headers). Throws on a placeholder that does not compile. |
+| `engine.renderTemplateHeader(value, context)` | Fills a header value in the form `fetch` takes. Throws as above. |
+| `engine.renderTemplateText(text, context)` | Fills the placeholders of any other string, such as an MQTT topic, with the values as they are. Throws as above. |
 | `engine.templateError(source)` | Why a template, given as JSON text, cannot be used, or `null`. |
 | `engine.placeholderError(strings)` | Why a string or a list of strings with placeholders cannot be used, or `null`. |
 | `matchesKindPattern(kind, pattern)` | Whether a dotted kind matches a pattern: `job.*` matches every kind below `job.`. |
@@ -103,6 +105,7 @@ JSON template. It may contain braces: `default({})`, `join('}')`.
 | `map(<field>)` | Takes one field of every item of an array; the field may be a path, `map('host.ip')`. |
 | `upper`, `lower` | Change the case of a text. |
 | `truncate(<n>)` | Keeps the first `n` characters of a text — characters, not UTF-16 units. |
+| `urlencode` | Encodes a value for a link: `"https://example.org/?q={{event.message \| urlencode}}"`. |
 
 A filter handed a value of the wrong type passes it on unchanged.
 
@@ -140,6 +143,22 @@ the loop that drops its branch drops the item.
 ```
 
 `$join` renders what it holds and joins an array into text; `with` defaults to `""`.
+
+### URLs and headers
+
+`renderTemplateUrl` encodes every value, so `R&D #3` arrives whole and no value can add a
+parameter or leave its place in the path. What the template itself says stays as it is.
+
+- A placeholder at the very beginning is the address itself and is not encoded.
+- A value that went through `urlencode` is not encoded twice.
+- A `/` in a value becomes `%2F`, and a host with its port as one value (`http://{{event.target}}/`)
+  gives no valid URL.
+- A value of just `.` or `..` still counts as a step in the path. The URL standard reads it that
+  way even when it is encoded.
+
+`renderTemplateHeader` writes line breaks and other control characters as a space. The rest comes
+back as UTF-8, one character per byte: `fetch` refuses characters beyond Latin-1, and sends these
+bytes as they are. The result is meant for the request, not for display.
 
 ### Escaping and limits
 

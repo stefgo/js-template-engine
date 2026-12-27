@@ -13,7 +13,7 @@
  * - Filters follow the path and can be chained: `default(<literal>)` stands in for a value that
  *   is missing, null or "", `join(", ")` turns an array into text, `map("name")` takes one
  *   field of every item, `upper` and `lower` change the case, `truncate(12)` keeps the first
- *   characters of a text. A filter handed a value of the wrong type passes it on unchanged --
+ *   characters of a text, `urlencode` makes a value fit into a link. A filter handed a value of the wrong type passes it on unchanged --
  *   like a missing value, that never fails a render.
  *
  * Conditions and loops are JSON objects with a directive key, borrowed from JSON-e so the
@@ -48,7 +48,8 @@ type Filter =
     | { name: "map"; field: string[] }
     | { name: "upper" }
     | { name: "lower" }
-    | { name: "truncate"; length: number };
+    | { name: "truncate"; length: number }
+    | { name: "urlencode" };
 
 interface Expression {
     path: string[];
@@ -155,6 +156,7 @@ function parseFilter(text: string, source: string): Filter {
         }
         case "upper":
         case "lower":
+        case "urlencode":
             if (arg !== undefined) break;
             return { name };
         case "truncate": {
@@ -166,7 +168,7 @@ function parseFilter(text: string, source: string): Filter {
         }
     }
     throw new Error(
-        `"{{${source}}}": "${text}" is not a filter -- there are default(…), join(…), map(…), truncate(…), upper and lower`,
+        `"{{${source}}}": "${text}" is not a filter -- there are default(…), join(…), map(…), truncate(…), upper, lower and urlencode`,
     );
 }
 
@@ -193,6 +195,14 @@ function isMissing(value: unknown): boolean {
     return value === undefined || value === null || value === "";
 }
 
+/** Half a surrogate pair is no character: encodeURIComponent throws on it. */
+const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
+
+/** Text as one piece of a URL: nothing in it can end the piece or start another one. */
+function encodeText(text: string): string {
+    return encodeURIComponent(text.replace(LONE_SURROGATE, "\ufffd"));
+}
+
 function applyFilter(value: unknown, filter: Filter): unknown {
     switch (filter.name) {
         case "default":
@@ -208,6 +218,8 @@ function applyFilter(value: unknown, filter: Filter): unknown {
         case "truncate":
             // By character, not by UTF-16 unit: a cut must not leave half an emoji behind.
             return typeof value === "string" ? Array.from(value).slice(0, filter.length).join("") : value;
+        case "urlencode":
+            return isMissing(value) ? value : encodeText(asText(value));
     }
 }
 
@@ -493,6 +505,32 @@ function evaluate(node: TemplateNode, scope: Scope): unknown {
     }
 }
 
+/**
+ * Fills a URL. A value is encoded, so that it stays one part of the path or one parameter --
+ * except at the very beginning, where it is the address itself. One that went through
+ * `urlencode` already is not encoded twice.
+ */
+function renderUrl(parts: Part[], scope: Scope): string {
+    return parts
+        .map((part, i) => {
+            if (typeof part === "string") return part;
+            const text = asText(resolve(scope, part));
+            const encoded = part.filters.some((filter) => filter.name === "urlencode");
+            return i === 0 || encoded ? text : encodeText(text);
+        })
+        .join("");
+}
+
+/**
+ * Fills a header value. Line breaks and other control characters become a space, as a header
+ * cannot hold them. The rest is returned as UTF-8, one character per byte: that is the only
+ * form `fetch` takes for anything beyond Latin-1, and it sends the bytes as they are.
+ */
+function renderHeader(parts: Part[], scope: Scope): string {
+    const text = renderParts(parts, scope).replace(/\p{Cc}+/gu, " ");
+    return encodeText(text).replace(/%([0-9A-F]{2})/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+}
+
 // ── The engine ───────────────────────────────────────────────────────────────
 
 /** What a template is rendered with: one value per root. */
@@ -508,8 +546,12 @@ export interface TemplateEngine<Root extends string = string> {
     readonly roots: readonly Root[];
     /** Fills a parsed template. Throws on a template that does not compile. */
     renderTemplate(template: unknown, context: TemplateContext<Root>): unknown;
-    /** Fills the placeholders of a string as text: for a URL or a header. */
+    /** Fills the placeholders of a string as text. For a URL or a header there is a function each. */
     renderTemplateText(text: string, context: TemplateContext<Root>): string;
+    /** Fills a URL. Values are encoded, so none of them can add a parameter or leave its path. */
+    renderTemplateUrl(url: string, context: TemplateContext<Root>): string;
+    /** Fills a header value in the form `fetch` takes: UTF-8, without line breaks. */
+    renderTemplateHeader(value: string, context: TemplateContext<Root>): string;
     /**
      * Why a template, given as JSON text, cannot be used, or null. Meant to be asked before a
      * template is stored, so a broken one is refused then instead of failing on its first render.
@@ -545,6 +587,12 @@ export function createTemplateEngine<const Root extends string>(
         },
         renderTemplateText(text, context) {
             return renderParts(compileText(text, roots), context as Scope);
+        },
+        renderTemplateUrl(url, context) {
+            return renderUrl(compileText(url, roots), context as Scope);
+        },
+        renderTemplateHeader(value, context) {
+            return renderHeader(compileText(value, roots), context as Scope);
         },
         templateError(source) {
             let parsed: unknown;

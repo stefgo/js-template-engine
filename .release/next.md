@@ -13,14 +13,27 @@ Nothing inside an HTML comment is published.
 ### Please check your templates: a placeholder that is not closed is refused
 
 `{{event.message}`, with one brace missing, passed the check and was sent as it stands. It is now an
-error in `templateError` and `placeholderError`, and `renderTemplate` and `renderTemplateText` throw
-on it. **A stored template with such a typo no longer renders until it is corrected.** To write two
+error in `templateError` and `placeholderError`, and rendering throws on
+it. **A stored template with such a typo no longer renders until it is corrected.** To write two
 braces as text, use `{{'{{'}}`.
 
 ### Braces in the arguments of a filter
 
 `{{event.data | default({})}}` and `{{event.tags | join('}')}}` now work. So far they were passed on
 as text.
+
+### Functions for URLs and headers
+
+`renderTemplateText` puts a value into a URL or a header as it stands. In a URL, a `#` in the value
+cut off the rest and a `&` added parameters; in a header, a `→`, an emoji or a line break made
+`fetch` refuse the request. There is now a function for each:
+
+- `renderTemplateUrl` encodes the values.
+- `renderTemplateHeader` sends them as UTF-8, with line breaks as spaces.
+
+**Nothing changes until an application calls them.** `renderTemplateText` works as before and stays
+the right one for other text, such as an MQTT topic. For links inside a template there is the new
+filter `urlencode`.
 
 ### Patterns with several stars no longer block a server
 
