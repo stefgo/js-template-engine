@@ -57,8 +57,6 @@ jobs:
         permissions:
             contents: write # tag, release, CHANGELOG/package.json commit
             packages: write # publish to GitHub Packages
-            issues: write # @semantic-release/github comments on issues ...
-            pull-requests: write # ... and on pull requests during a release
         with:
             dry_run: ${{ inputs.dry_run }}
             bump: ${{ inputs.bump }}
