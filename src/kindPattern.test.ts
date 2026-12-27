@@ -19,4 +19,20 @@ describe("matchesKindPattern", () => {
         expect(matchesKindPattern("a+b", "a+b")).toBe(true);
         expect(matchesKindPattern("aab", "a+b")).toBe(false);
     });
+
+    it("takes several stars", () => {
+        expect(matchesKindPattern("job.backup.failed", "*.*.failed")).toBe(true);
+        expect(matchesKindPattern("job.failed", "*.*.failed")).toBe(false);
+        expect(matchesKindPattern("job.failed", "**")).toBe(true);
+        expect(matchesKindPattern("aba", "ab*ba")).toBe(false);
+        expect(matchesKindPattern("abba", "ab*ba")).toBe(true);
+        expect(matchesKindPattern("a.b.a.b.c", "a*b*b*c")).toBe(true);
+    });
+
+    it("does not take longer with every star", () => {
+        const started = Date.now();
+        expect(matchesKindPattern("a".repeat(100_000), "*a*a*a*a*a*b")).toBe(false);
+        expect(matchesKindPattern(".".repeat(100_000), "*.*.failed")).toBe(false);
+        expect(Date.now() - started).toBeLessThan(500);
+    });
 });

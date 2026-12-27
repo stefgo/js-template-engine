@@ -10,7 +10,13 @@ dev keeps the text; the stable release from main empties this file again.
 Nothing inside an HTML comment is published.
 -->
 
-No change to the package itself.
+### Patterns with several stars no longer block a server
+
+`matchesKindPattern` took minutes for some patterns with several `*` when a long kind did not match,
+and nothing else ran in the meantime. The time now grows with the length of the kind only. What a
+pattern matches is unchanged.
+
+### Releases
 
 Releases are now produced by the release workflow all stefgo projects share. A version can
 be tried as a beta before it is released, and every release is described here by hand, above
