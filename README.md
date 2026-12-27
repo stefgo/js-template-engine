@@ -12,9 +12,10 @@ template with the same code a server renders it with.
 
 It is the template language of the webhooks of the
 [Keepalived Status Monitor](https://github.com/stefgo/keepalived-status-monitor), the
-[Docker Instance Manager](https://github.com/stefgo/docker-instance-manager) and the
-[Proxmox Backup Client Manager](https://github.com/stefgo/proxmox-backup-client-manager), and
-of the [Shutdown Notifier](https://github.com/stefgo/shutdown-notifier).
+[Docker Instance Manager](https://github.com/stefgo/docker-instance-manager), the
+[Proxmox Backup Client Manager](https://github.com/stefgo/proxmox-backup-client-manager), the
+[DNS Provider Manager](https://github.com/stefgo/dns-provider-manager) and the
+[Samba AD Manager](https://github.com/stefgo/samba-ad-manager), and of the [Shutdown Notifier](https://github.com/stefgo/shutdown-notifier).
 
 ## Installation
 
@@ -57,7 +58,7 @@ engine.renderTemplate(template, {
 | :------- | :--- |
 | `createTemplateEngine({ roots })` | Creates an engine. Throws when `roots` is empty, holds a name twice, or holds something a path cannot start with. |
 | `engine.renderTemplate(template, context)` | Fills a parsed template. Throws on a template that does not compile. |
-| `engine.renderTemplateText(text, context)` | Fills the placeholders of one string as text — for a URL or a header. |
+| `engine.renderTemplateText(text, context)` | Fills the placeholders of one string as text — for a URL or a header. Throws on a placeholder that does not compile. |
 | `engine.templateError(source)` | Why a template, given as JSON text, cannot be used, or `null`. |
 | `engine.placeholderError(strings)` | Why a string or a list of strings with placeholders cannot be used, or `null`. |
 | `matchesKindPattern(kind, pattern)` | Whether a dotted kind matches a pattern: `job.*` matches every kind below `job.`. |
@@ -93,7 +94,7 @@ passed on as it is.
 
 Filters follow the path and can be chained: `{{event.data.members | map('host') | join(' / ')}}`.
 An argument is a JSON value, or text in single quotes, which saves escaping quotes inside the
-JSON template.
+JSON template. It may contain braces: `default({})`, `join('}')`.
 
 | Filter | Does |
 | :----- | :--- |
@@ -142,6 +143,9 @@ the loop that drops its branch drops the item.
 
 ### Escaping and limits
 
+- A `{{` that is not closed by `}}` is an error, so a typo does not reach the target. Two braces
+  as text are written as `{{'{{'}}`: `"{{'{{'}} name }}"` becomes `"{{ name }}"`. A single brace
+  and a `}}` on its own need nothing.
 - A key starting with `$$` is written with one `$` less, for a target that wants a key such
   as `$if` itself.
 - Loops only run over arrays the context carries, `$if`, `$map` and `$join` nest at most

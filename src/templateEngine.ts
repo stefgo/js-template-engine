@@ -9,6 +9,7 @@
  *   itself, with its type: a number stays a number, an object an object, a missing value null.
  * - A placeholder inside a longer string is written as text: a missing value as "", an object
  *   as its JSON.
+ * - A `{{` that is not closed is an error; `{{'{{'}}` writes the braces themselves.
  * - Filters follow the path and can be chained: `default(<literal>)` stands in for a value that
  *   is missing, null or "", `join(", ")` turns an array into text, `map("name")` takes one
  *   field of every item, `upper` and `lower` change the case, `truncate(12)` keeps the first
@@ -36,8 +37,6 @@
 
 // ── Placeholders ─────────────────────────────────────────────────────────────
 
-const PLACEHOLDER = /\{\{([^{}]*)\}\}/g;
-const WHOLE_PLACEHOLDER = /^\{\{([^{}]*)\}\}$/;
 const SEGMENT = /^[A-Za-z_][A-Za-z0-9_-]*$|^\d+$/;
 const FILTER_CALL = /^([a-z]+)\s*(?:\(([\s\S]*)\))?$/;
 /** A loop variable. No leading underscore, so `__proto__` cannot become a root. */
@@ -56,6 +55,32 @@ interface Expression {
     filters: Filter[];
 }
 
+/**
+ * Where the placeholder whose content starts at `start` ends: at the first `}}` outside a
+ * quoted text and outside the braces of a JSON object, so `default({})` keeps its braces.
+ * -1 when it is not closed. Another `{{` on the way says so at once, as no value contains one.
+ */
+function findEnd(text: string, start: number): number {
+    let quote: string | null = null;
+    let depth = 0;
+    for (let i = start; i < text.length; i++) {
+        const c = text[i];
+        if (quote) {
+            if (c === "\\" && quote === '"') i++;
+            else if (c === quote) quote = null;
+        } else if (c === '"' || c === "'") {
+            quote = c;
+        } else if (c === "{") {
+            if (text[i + 1] === "{") return -1;
+            depth++;
+        } else if (c === "}") {
+            if (depth > 0) depth--;
+            else if (text[i + 1] === "}") return i;
+        }
+    }
+    return -1;
+}
+
 /** Splits at every bar outside a quoted literal: `default("a|b")` keeps its bar. */
 function splitPipes(source: string): string[] {
     const parts: string[] = [];
@@ -64,7 +89,7 @@ function splitPipes(source: string): string[] {
     for (let i = 0; i < source.length; i++) {
         const c = source[i];
         if (quote) {
-            if (c === "\\") i++;
+            if (c === "\\" && quote === '"') i++;
             else if (c === quote) quote = null;
         } else if (c === '"' || c === "'") {
             quote = c;
@@ -290,13 +315,30 @@ function inside(where: Where, step: string, directive = false): Where {
     return { ...where, location, depth: where.depth + 1, directives: where.directives + (directive ? 1 : 0) };
 }
 
+/** Text in single quotes instead of a path: `{{'{{'}}` writes two braces. */
+const QUOTED = /^\s*'([^']*)'\s*$/;
+
+/**
+ * Splits a text into what is written as it is and the placeholders in it. A `{{` that is not
+ * closed is refused: passed on as text, a typo would reach the target instead of the value.
+ */
 function compileText(text: string, roots: readonly string[]): Part[] {
     const parts: Part[] = [];
     let last = 0;
-    for (const match of text.matchAll(PLACEHOLDER)) {
-        if (match.index > last) parts.push(text.slice(last, match.index));
-        parts.push(parseExpression(match[1], roots));
-        last = match.index + match[0].length;
+    let open = text.indexOf("{{");
+    while (open >= 0) {
+        // Of three braces the last two open the placeholder: `{{{event.id}}}` is `{…}`.
+        while (text[open + 2] === "{") open++;
+        const end = findEnd(text, open + 2);
+        if (end < 0) {
+            const excerpt = text.length - open > 40 ? `${text.slice(open, open + 40)}…` : text.slice(open);
+            throw new Error(`"${excerpt}": a placeholder ends with }} -- write {{'{{'}} for the braces themselves`);
+        }
+        const source = text.slice(open + 2, end);
+        if (open > last) parts.push(text.slice(last, open));
+        parts.push(QUOTED.exec(source)?.[1] ?? parseExpression(source, roots));
+        last = end + 2;
+        open = text.indexOf("{{", last);
     }
     if (last < text.length) parts.push(text.slice(last));
     return parts;
@@ -314,11 +356,11 @@ function compile(template: unknown, where: Where): TemplateNode {
 
 function compileNode(template: unknown, where: Where): TemplateNode {
     if (typeof template === "string") {
-        const whole = WHOLE_PLACEHOLDER.exec(template);
-        if (whole) return { type: "value", expression: parseExpression(whole[1], where.roots) };
         const parts = compileText(template, where.roots);
+        // Nothing but one placeholder: the value itself, with its type.
+        if (parts.length === 1 && typeof parts[0] !== "string") return { type: "value", expression: parts[0] };
         return parts.every((part) => typeof part === "string")
-            ? { type: "literal", value: template }
+            ? { type: "literal", value: parts.join("") }
             : { type: "text", parts };
     }
     if (Array.isArray(template)) {
@@ -350,8 +392,8 @@ function onlyKeys(object: Record<string, unknown>, directive: string, allowed: s
 
 /** `"{{event.data.members}}"` and `"event.data.members"` both name the array to loop over. */
 function unwrap(source: string): string {
-    const whole = WHOLE_PLACEHOLDER.exec(source.trim());
-    return whole ? whole[1] : source;
+    const text = source.trim();
+    return text.startsWith("{{") && findEnd(text, 2) === text.length - 2 ? text.slice(2, -2) : source;
 }
 
 function compileDirective(

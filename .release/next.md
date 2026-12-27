@@ -10,6 +10,18 @@ dev keeps the text; the stable release from main empties this file again.
 Nothing inside an HTML comment is published.
 -->
 
+### Please check your templates: a placeholder that is not closed is refused
+
+`{{event.message}`, with one brace missing, passed the check and was sent as it stands. It is now an
+error in `templateError` and `placeholderError`, and `renderTemplate` and `renderTemplateText` throw
+on it. **A stored template with such a typo no longer renders until it is corrected.** To write two
+braces as text, use `{{'{{'}}`.
+
+### Braces in the arguments of a filter
+
+`{{event.data | default({})}}` and `{{event.tags | join('}')}}` now work. So far they were passed on
+as text.
+
 ### Patterns with several stars no longer block a server
 
 `matchesKindPattern` took minutes for some patterns with several `*` when a long kind did not match,
