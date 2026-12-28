@@ -30,6 +30,13 @@ describe("renderTemplateUrl", () => {
         );
     });
 
+    it("encodes last, whatever follows urlencode", () => {
+        expect(url("https://x.test/?q={{event.v | urlencode | default('a&b=c d')}}", "")).toBe("https://x.test/?q=a%26b%3Dc%20d");
+        expect(url("https://x.test/?q={{event.v | urlencode | truncate(3)}}", "a&b&c")).toBe("https://x.test/?q=a%26b");
+        expect(url("{{event.v | urlencode}}.x.test/", "a/b")).toBe("a%2Fb.x.test/");
+        expect(url("{{event.v}}/x", "https://x.test")).toBe("https://x.test/x");
+    });
+
     it("does not encode twice", () => {
         expect(url("https://x.test/{{event.v | urlencode}}", "a b")).toBe("https://x.test/a%20b");
         expect(url("https://x.test/{{event.v | urlencode | default('-')}}", "a b")).toBe("https://x.test/a%20b");

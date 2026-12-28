@@ -29,6 +29,16 @@ describe("matchesKindPattern", () => {
         expect(matchesKindPattern("a.b.a.b.c", "a*b*b*c")).toBe(true);
     });
 
+    it("matches nothing with a pattern longer than any kind", () => {
+        expect(matchesKindPattern("a".repeat(200), "*".repeat(200))).toBe(true);
+        expect(matchesKindPattern("a".repeat(201), "*".repeat(201))).toBe(false);
+        // The piece that took longest: it differs in the middle, at every place of the kind.
+        const started = Date.now();
+        const piece = `${"a".repeat(50_000)}b${"a".repeat(50_000)}`;
+        expect(matchesKindPattern("a".repeat(200_000), `*${piece}*`)).toBe(false);
+        expect(Date.now() - started).toBeLessThan(500);
+    });
+
     it("does not take longer with every star", () => {
         const started = Date.now();
         expect(matchesKindPattern("a".repeat(100_000), "*a*a*a*a*a*b")).toBe(false);

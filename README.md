@@ -63,7 +63,7 @@ engine.renderTemplate(template, {
 | `engine.renderTemplateText(text, context)` | Fills the placeholders of any other string, such as an MQTT topic, with the values as they are. Throws as above. |
 | `engine.templateError(source)` | Why a template, given as JSON text, cannot be used, or `null`. |
 | `engine.placeholderError(strings)` | Why a string or a list of strings with placeholders cannot be used, or `null`. |
-| `matchesKindPattern(kind, pattern)` | Whether a dotted kind matches a pattern: `job.*` matches every kind below `job.`. |
+| `matchesKindPattern(kind, pattern)` | Whether a dotted kind matches a pattern: `job.*` matches every kind below `job.`. A pattern longer than 200 characters matches nothing. |
 
 Check a template with `templateError` when it is stored. The check and the render compile the
 template with the same code, so a template that passes cannot fail to compile later — and a
@@ -105,7 +105,7 @@ JSON template. It may contain braces: `default({})`, `join('}')`.
 | `map(<field>)` | Takes one field of every item of an array; the field may be a path, `map('host.ip')`. |
 | `upper`, `lower` | Change the case of a text. |
 | `truncate(<n>)` | Keeps the first `n` characters of a text — characters, not UTF-16 units. |
-| `urlencode` | Encodes a value for a link: `"https://example.org/?q={{event.message \| urlencode}}"`. |
+| `urlencode` | Encodes a value for a link: `"https://example.org/?q={{event.message \| urlencode}}"`. Put it last: a filter after it could undo it or cut a code in half. |
 
 A filter handed a value of the wrong type passes it on unchanged.
 
@@ -150,7 +150,7 @@ the loop that drops its branch drops the item.
 parameter or leave its place in the path. What the template itself says stays as it is.
 
 - A placeholder at the very beginning is the address itself and is not encoded.
-- A value that went through `urlencode` is not encoded twice.
+- With `urlencode` a value is encoded once, after its other filters -- also at the very beginning.
 - A `/` in a value becomes `%2F`, and a host with its port as one value (`http://{{event.target}}/`)
   gives no valid URL.
 - A value of just `.` or `..` still counts as a step in the path. The URL standard reads it that

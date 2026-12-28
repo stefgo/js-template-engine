@@ -13,8 +13,8 @@
  * - Filters follow the path and can be chained: `default(<literal>)` stands in for a value that
  *   is missing, null or "", `join(", ")` turns an array into text, `map("name")` takes one
  *   field of every item, `upper` and `lower` change the case, `truncate(12)` keeps the first
- *   characters of a text, `urlencode` makes a value fit into a link. A filter handed a value of the wrong type passes it on unchanged --
- *   like a missing value, that never fails a render.
+ *   characters of a text, `urlencode` makes a value fit into a link. A filter handed a value
+ *   of the wrong type passes it on unchanged -- like a missing value, that never fails a render.
  *
  * Conditions and loops are JSON objects with a directive key, borrowed from JSON-e so the
  * template stays a data structure:
@@ -330,6 +330,9 @@ function inside(where: Where, step: string, directive = false): Where {
 /** Text in single quotes instead of a path: `{{'{{'}}` writes two braces. */
 const QUOTED = /^\s*'([^']*)'\s*$/;
 
+/** What an error shows of a placeholder that is not closed: its path, and one brace if it has one. */
+const UNCLOSED = /^\{\{\s*[\w$.-]*\s*\}?/;
+
 /**
  * Splits a text into what is written as it is and the placeholders in it. A `{{` that is not
  * closed is refused: passed on as text, a typo would reach the target instead of the value.
@@ -343,7 +346,9 @@ function compileText(text: string, roots: readonly string[]): Part[] {
         while (text[open + 2] === "{") open++;
         const end = findEnd(text, open + 2);
         if (end < 0) {
-            const excerpt = text.length - open > 40 ? `${text.slice(open, open + 40)}…` : text.slice(open);
+            // Only as far as the path goes: what follows may be a token of the URL.
+            const shown = UNCLOSED.exec(text.slice(open, open + 40))![0];
+            const excerpt = open + shown.length < text.length ? `${shown}…` : shown;
             throw new Error(`"${excerpt}": a placeholder ends with }} -- write {{'{{'}} for the braces themselves`);
         }
         const source = text.slice(open + 2, end);
@@ -507,16 +512,16 @@ function evaluate(node: TemplateNode, scope: Scope): unknown {
 
 /**
  * Fills a URL. A value is encoded, so that it stays one part of the path or one parameter --
- * except at the very beginning, where it is the address itself. One that went through
- * `urlencode` already is not encoded twice.
+ * except at the very beginning, where it is the address itself. `urlencode` is
+ * done last wherever it stands, and once: a filter after it could undo it or cut a code in half.
  */
 function renderUrl(parts: Part[], scope: Scope): string {
     return parts
         .map((part, i) => {
             if (typeof part === "string") return part;
-            const text = asText(resolve(scope, part));
-            const encoded = part.filters.some((filter) => filter.name === "urlencode");
-            return i === 0 || encoded ? text : encodeText(text);
+            const filters = part.filters.filter((filter) => filter.name !== "urlencode");
+            const text = asText(resolve(scope, { ...part, filters }));
+            return i === 0 && filters.length === part.filters.length ? text : encodeText(text);
         })
         .join("");
 }

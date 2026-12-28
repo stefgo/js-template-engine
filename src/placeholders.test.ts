@@ -53,6 +53,14 @@ describe("braces that open no placeholder", () => {
         expect(() => render("{{ {a} }}")).toThrow(/is not a path/);
     });
 
+    it("shows no more than the path of one that is not closed", () => {
+        const shown = (text: string) => /^"(.*?)": a placeholder ends/.exec(engine.placeholderError([text]) ?? "")?.[1];
+        expect(shown("https://x.test/{{event.id}?token=secret")).toBe("{{event.id}…");
+        expect(shown("https://x.test/{{event.id?token=secret")).toBe("{{event.id…");
+        expect(shown("https://x.test/{{event.id | default('secret")).toBe("{{event.id …");
+        expect(shown("{{event.id}")).toBe("{{event.id}");
+    });
+
     it("are written with a text in single quotes", () => {
         expect(check("{{'{{'}} name }} is {{event.id}}")).toBeNull();
         expect(render("{{'{{'}} name }} is {{event.id}}")).toBe("{{ name }} is 7");

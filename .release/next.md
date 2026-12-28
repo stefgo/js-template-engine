@@ -33,13 +33,15 @@ cut off the rest and a `&` added parameters; in a header, a `→`, an emoji or a
 
 **Nothing changes until an application calls them.** `renderTemplateText` works as before and stays
 the right one for other text, such as an MQTT topic. For links inside a template there is the new
-filter `urlencode`.
+filter `urlencode`; put it last.
 
 ### Patterns with several stars no longer block a server
 
 `matchesKindPattern` took minutes for some patterns with several `*` when a long kind did not match,
-and nothing else ran in the meantime. The time now grows with the length of the kind only. What a
-pattern matches is unchanged.
+and nothing else ran in the meantime. That no longer happens. Two things about matching change:
+
+- A pattern longer than 200 characters matches nothing.
+- `*` now stands for a line break as well.
 
 ### Releases
 
